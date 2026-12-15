@@ -1,0 +1,6 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports:
+      - "5672:5672"    # AMQP: porta usada pelo nosso código
+      - "15672:15672"  # painel web: http://localhost:15672 (guest/guest)
