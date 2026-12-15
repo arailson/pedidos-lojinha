@@ -1,4 +1,4 @@
-import threading
+import time
 
 import pika
 
@@ -24,6 +24,9 @@ def consumir(fila, ao_receber):
 
         print(f"[{fila}] aguardando pedidos. Ctrl+C para sair.")
         try:
-            threading.Event().wait()  # o callback roda em outra thread: mantemos o programa vivo
+            # o callback roda em outra thread: mantemos o programa vivo.
+            # (Event().wait() não responde ao Ctrl+C no Windows, por isso o sleep.)
+            while True:
+                time.sleep(1)
         except KeyboardInterrupt:
             pass
