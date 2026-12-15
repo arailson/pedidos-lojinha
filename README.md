@@ -66,6 +66,24 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
 ```
 O consumer de teste encerra sozinho depois de 8s sem mensagens novas; o erro de timeout no fim é esperado.
 
+## Kafka: consumers e consumer groups (etapa 7)
+```powershell
+python -m kafka.consumer_email     # terminal 1 (grupo pedidos.email)
+python -m kafka.consumer_estoque   # terminal 2 (grupo pedidos.estoque)
+python -m kafka.producer 3         # terminal 3
+```
+Cada **grupo** guarda o seu próprio offset, então e-mail e estoque leem o tópico inteiro, cada um no seu ritmo. Um grupo novo começa do início (`auto.offset.reset=earliest`), por isso, na primeira vez, os consumers processam todo o histórico do tópico. O offset só avança depois de processar (`commit` manual): se o consumer cair no meio, a mensagem é lida de novo.
+
+Experimentos:
+- **Ver o progresso dos grupos** (coluna `LAG` = mensagens que ainda faltam ler):
+  `docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --all-groups`
+- **Replay:** pare os consumers com **Ctrl+C** (assim eles avisam o Kafka que saíram) e rode
+  `docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group pedidos.email --topic pedidos --reset-offsets --to-earliest --execute`
+  Ao religar `kafka.consumer_email`, ele reprocessa todo o histórico. O reset só funciona com o grupo **inativo**; se você matar o processo em vez de usar Ctrl+C, o Kafka espera uns 45s (session timeout) para considerar o grupo parado.
+- **Dividir o trabalho:** ligue **duas** instâncias do mesmo consumer (mesmo grupo). O Kafka divide as 3 partições entre elas (ex.: 2 + 1). Mais instâncias que partições deixam as sobrantes ociosas.
+
+Diferença para o RabbitMQ: não existe "rejeitar" nem DLQ pronta. O consumer decide o que fazer com um erro; aqui ele só registra e segue.
+
 ## Etapas
 1. Ambiente com RabbitMQ no Docker e conexão via Python
 2. RabbitMQ: producer → fila `pedidos` → 1 consumer (e-mail)
@@ -73,3 +91,4 @@ O consumer de teste encerra sozinho depois de 8s sem mensagens novas; o erro de 
 4. Confiabilidade: ack manual, mensagens persistentes e prefetch
 5. Erros: rejeição e dead letter queue
 6. Kafka no Docker + producer (tópico com partições)
+7. Kafka: consumers de e-mail e estoque com consumer groups, offset e replay
