@@ -41,8 +41,19 @@ Experimentos:
 - Envie pedidos com os consumers desligados e rode `docker compose restart rabbitmq`: as mensagens continuam nas filas.
 - Cuidado: `docker compose down` remove o container e os dados dele. Para parar sem perder nada, use `docker compose stop`.
 
+## Erros e dead letter queue (etapa 5)
+Se o consumer falha ao processar (ex.: **Borracha está esgotada** no estoque), ele **rejeita** a mensagem sem devolvê-la à fila (`requeue=False`). O RabbitMQ a manda para a *dead letter exchange* `pedidos.dlx`, que a entrega na fila de erros do consumer: `pedidos.estoque.dlq` ou `pedidos.email.dlq`.
+
+Experimento:
+1. Ligue os dois consumers e rode `python -m rabbitmq.producer` várias vezes. Cada produto sai ao acaso, então cedo ou tarde sai uma Borracha.
+2. O terminal do estoque imprime `REJEITADO: ... sem estoque de Borracha` e o e-mail segue normal.
+3. No painel, aba *Queues*, a fila `pedidos.estoque.dlq` passa a ter mensagens. Clique nela, abra *Get messages* e veja o pedido que falhou (o modo padrão *Nack message requeue true* só espia, não remove).
+
+Se você vinha da etapa 4: a fila precisou ser recriada para ganhar o apontamento para a DLX, porque o RabbitMQ não deixa alterar esses argumentos numa fila já existente. Apague `pedidos.email` e `pedidos.estoque` no painel (botão *Delete* dentro da fila) antes de subir os consumers.
+
 ## Etapas
 1. Ambiente com RabbitMQ no Docker e conexão via Python
 2. RabbitMQ: producer → fila `pedidos` → 1 consumer (e-mail)
 3. Exchange *fanout*: e-mail e estoque recebem todo pedido, cada um com sua fila
 4. Confiabilidade: ack manual, mensagens persistentes e prefetch
+5. Erros: rejeição e dead letter queue
