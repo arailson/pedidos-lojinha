@@ -84,6 +84,45 @@ Experimentos:
 
 Diferença para o RabbitMQ: não existe "rejeitar" nem DLQ pronta. O consumer decide o que fazer com um erro; aqui ele só registra e segue.
 
+## Comparação: RabbitMQ × Kafka (etapa 8)
+O mesmo cenário (pedido → e-mail + estoque) foi feito nos dois. A diferença está no modelo de cada um.
+
+- **RabbitMQ é um carteiro.** O broker recebe a mensagem, decide para quais filas ela vai (exchange + bindings), entrega, espera o ack e **apaga**. Ele controla quem já recebeu o quê.
+- **Kafka é um diário.** O broker só **anota** as mensagens, em ordem, num log que **continua lá** depois de lidas. Cada consumer group guarda até onde leu (offset) e escolhe de onde ler.
+
+### Os mesmos conceitos, nos dois mundos
+| Ideia | RabbitMQ | Kafka |
+|---|---|---|
+| Onde o producer publica | exchange `pedidos` (fanout) | tópico `pedidos` |
+| Quem guarda as mensagens | uma **fila por consumer** (`pedidos.email`, `pedidos.estoque`) | **um log só**, com 3 partições |
+| Cada consumer ler tudo | uma fila para cada um | um **consumer group** para cada um |
+| Confirmar que processou | `basic_ack` (a mensagem some da fila) | `commit` do offset (a mensagem continua no log) |
+| Se o consumer cair no meio | a mensagem volta para a fila (*unacked* → *ready*) | o offset não avançou, então ela é lida de novo |
+| Dividir trabalho entre instâncias | várias instâncias na **mesma fila** | várias instâncias no **mesmo grupo** (dividem as partições) |
+| Ordem | dentro da fila | dentro da partição (a **chave** decide qual) |
+| Mensagem com erro | `reject` → **DLQ** pronta | não existe; o consumer decide (ex.: outro tópico) |
+| Reler o passado | não dá, a mensagem foi apagada | dá: `--reset-offsets --to-earliest` |
+| Sobrevive a reinício | fila `durable` + mensagem persistente | sim, o log fica em disco |
+| Como o consumer recebe | o broker chama o seu callback | o consumer pergunta (`poll`) |
+
+### Quando escolher cada um
+- **RabbitMQ**: tarefas e fluxos de trabalho ("envie este e-mail", "processe este pedido"), roteamento flexível, e cada mensagem tratada uma vez, com retentativa e DLQ prontas.
+- **Kafka**: fluxo contínuo de eventos, muito volume, vários sistemas lendo o mesmo histórico, e necessidade de **reprocessar** o passado.
+- Para esta lojinha, qualquer um serviria. O RabbitMQ encaixa melhor no "processar cada pedido uma vez, com tratamento de erro"; o Kafka brilha se quisermos, por exemplo, relatórios que releiam todos os pedidos.
+
+## Estrutura do projeto
+```
+pedidos-lojinha/
+├── docker-compose.yml        # RabbitMQ e Kafka
+├── requirements.txt          # pika, confluent-kafka
+├── comum/
+│   ├── pedido.py             # gera o pedido e converte JSON <-> bytes
+│   └── regras.py             # o que cada consumer faz (e-mail, estoque)
+├── rabbitmq/                 # infra.py (conexão, filas, ack, DLQ), producer, consumers
+└── kafka/                    # infra.py (tópico, consumer group, commit), producer, consumers
+```
+A parte que muda entre os brokers fica em `infra.py`; as regras de negócio são as mesmas nos dois (`comum/`).
+
 ## Etapas
 1. Ambiente com RabbitMQ no Docker e conexão via Python
 2. RabbitMQ: producer → fila `pedidos` → 1 consumer (e-mail)
@@ -92,3 +131,4 @@ Diferença para o RabbitMQ: não existe "rejeitar" nem DLQ pronta. O consumer de
 5. Erros: rejeição e dead letter queue
 6. Kafka no Docker + producer (tópico com partições)
 7. Kafka: consumers de e-mail e estoque com consumer groups, offset e replay
+8. Comparação final RabbitMQ × Kafka
