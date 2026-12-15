@@ -16,15 +16,22 @@ docker compose up -d
 ```
 Painel do RabbitMQ: http://localhost:15672 (usuário `guest`, senha `guest`).
 
-## Como rodar (RabbitMQ, etapa 2)
+## Como rodar (RabbitMQ, etapa 3)
 Execute sempre a partir da raiz do projeto, com `python -m` (assim o código compartilhado em `comum/` é encontrado).
 
 ```powershell
-python -m rabbitmq.consumer_email   # terminal 1: fica aguardando pedidos
-python -m rabbitmq.producer         # terminal 2: envia 1 pedido por execução
+python -m rabbitmq.consumer_email     # terminal 1
+python -m rabbitmq.consumer_estoque   # terminal 2
+python -m rabbitmq.producer           # terminal 3: envia 1 pedido por execução
 ```
-Experimento: rode o producer algumas vezes **sem** o consumer ligado e veja a coluna *Ready* da fila `pedidos` no painel (aba *Queues*). Depois ligue o consumer: ele recebe tudo o que ficou esperando.
+Cada pedido aparece nos **dois** consumers. O producer publica na exchange `pedidos` (tipo *fanout*), que copia a mensagem para cada fila ligada a ela: `pedidos.email` e `pedidos.estoque`.
+
+Experimentos:
+- Aba *Exchanges* do painel, exchange `pedidos`: veja os *bindings* para as duas filas.
+- Desligue só o consumer de estoque, envie pedidos e veja a fila `pedidos.estoque` acumular (*Ready*) enquanto o e-mail segue normal.
+- Ligue **duas** instâncias de `consumer_email`: elas dividem a mesma fila, então cada pedido vai para uma só delas.
 
 ## Etapas
 1. Ambiente com RabbitMQ no Docker e conexão via Python
 2. RabbitMQ: producer → fila `pedidos` → 1 consumer (e-mail)
+3. Exchange *fanout*: e-mail e estoque recebem todo pedido, cada um com sua fila
