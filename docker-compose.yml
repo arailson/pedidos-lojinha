@@ -4,3 +4,8 @@ services:
     ports:
       - "5672:5672"    # AMQP: porta usada pelo nosso código
       - "15672:15672"  # painel web: http://localhost:15672 (guest/guest)
+
+  kafka:
+    image: apache/kafka:4.3.1  # nó único em modo KRaft (sem Zookeeper)
+    ports:
+      - "9092:9092"    # porta usada pelo nosso código (localhost:9092)

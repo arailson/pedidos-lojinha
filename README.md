@@ -51,9 +51,25 @@ Experimento:
 
 Se você vinha da etapa 4: a fila precisou ser recriada para ganhar o apontamento para a DLX, porque o RabbitMQ não deixa alterar esses argumentos numa fila já existente. Apague `pedidos.email` e `pedidos.estoque` no painel (botão *Delete* dentro da fila) antes de subir os consumers.
 
+## Kafka: tópico e producer (etapa 6)
+O Kafka sobe junto com o RabbitMQ (`docker compose up -d`) e escuta em `localhost:9092`.
+
+```powershell
+python -m kafka.producer 6   # envia 6 pedidos (sem número, envia 1)
+```
+O producer cria o tópico `pedidos` (3 partições) se ele não existir e usa o **cliente como chave**: pedidos do mesmo cliente caem sempre na mesma partição, em ordem.
+
+Para ver o tópico por dentro:
+```powershell
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic pedidos
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic pedidos --from-beginning --timeout-ms 8000 --property print.partition=true --property print.key=true --property print.offset=true
+```
+O consumer de teste encerra sozinho depois de 8s sem mensagens novas; o erro de timeout no fim é esperado.
+
 ## Etapas
 1. Ambiente com RabbitMQ no Docker e conexão via Python
 2. RabbitMQ: producer → fila `pedidos` → 1 consumer (e-mail)
 3. Exchange *fanout*: e-mail e estoque recebem todo pedido, cada um com sua fila
 4. Confiabilidade: ack manual, mensagens persistentes e prefetch
 5. Erros: rejeição e dead letter queue
+6. Kafka no Docker + producer (tópico com partições)
